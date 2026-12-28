@@ -23,30 +23,15 @@ func projectConfigValue(_ key: String, root: URL) throws -> String {
     return value
 }
 
-let serveContainerName = "learnings-serve"
-
-/// Stops the named serve container.  Used from defer and from signal handlers
-/// because defer does not run when the process is killed by SIGINT/SIGTERM.
-func stopServeContainer(root: URL) {
-    _ = try? runCommand(
-        "docker",
-        ["stop", serveContainerName],
-        currentDirectory: root
-    )
+// Stop only the container started by this invocation, including on signals.
+func stopServeContainer(_ containerID: String, root: URL) {
+    _ = try? runCommand("docker", ["stop", containerID], currentDirectory: root)
 }
 
 let root = repositoryRoot()
 
 do {
     let image = try projectConfigValue("github-pages-image", root: root)
-
-    // A fixed name caps leftovers at one container and lets the next serve
-    // (or a signal handler) address it without remembering a random id.
-    _ = try? runCommand(
-        "docker",
-        ["rm", "-f", serveContainerName],
-        currentDirectory: root
-    )
 
     // Detached mode lets this process poll the container until Jekyll is ready;
     // the old task used the same pattern so the browser opens only after the
@@ -55,7 +40,7 @@ do {
         "docker",
         [
             "run", "--rm", "--init", "-d",
-            "--name", serveContainerName,
+            "--name", "learnings-serve-\(UUID().uuidString)",
             "-v", "\(root.path):/src/site",
             "-p", "127.0.0.1::4000",
             image,
@@ -76,7 +61,7 @@ do {
 
     // `defer` covers normal errors, including a timeout or a missing port.  It
     // is deliberately harmless when Docker has already removed the container.
-    defer { stopServeContainer(root: root) }
+    defer { stopServeContainer(containerID, root: root) }
 
     // Ctrl-C during `docker attach` is the usual exit path; ignore the default
     // disposition so DispatchSource can stop the container first.
@@ -86,7 +71,7 @@ do {
     let signalSources: [DispatchSourceSignal] = [SIGINT, SIGTERM].map { sig in
         let source = DispatchSource.makeSignalSource(signal: sig, queue: signalQueue)
         source.setEventHandler {
-            stopServeContainer(root: root)
+            stopServeContainer(containerID, root: root)
             exit(128 + sig)
         }
         source.resume()
@@ -105,9 +90,9 @@ do {
         )
         let combinedLogs = logs.stdout + logs.stderr
 
-        if combinedLogs.contains("Error response from daemon") {
+        if logs.status != 0 {
             fputs(combinedLogs, stderr)
-            throw ScriptError("Docker daemon error while waiting for server")
+            throw ScriptError("Failed to read Jekyll logs while waiting for server")
         }
         if combinedLogs.contains("Server running") {
             break
@@ -155,12 +140,7 @@ do {
 
     // Attach after readiness so the command stays interactive and shows the
     // same Jekyll log stream as `docker attach` in the former zsh task.
-    _ = try? runCommand(
-        "docker",
-        ["attach", containerID],
-        currentDirectory: root,
-        inheritIO: true
-    )
+    try runInherited("docker", ["attach", containerID], currentDirectory: root)
 } catch {
     fputs("\(error)\n", stderr)
     exit(1)

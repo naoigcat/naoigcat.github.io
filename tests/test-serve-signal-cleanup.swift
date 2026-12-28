@@ -21,14 +21,13 @@ let servePath = root.appendingPathComponent("scripts/serve.swift")
 do {
     let source = try String(contentsOf: servePath, encoding: .utf8)
 
-    guard source.contains("learnings-serve") else {
-        throw TestError("\(servePath.path) must use a fixed container name (learnings-serve)")
+    guard source.contains("--name"), source.contains(#"learnings-serve-\(UUID().uuidString)"#),
+          !source.contains(#"["rm", "-f""#) else {
+        throw TestError("Parallel previews must not replace each other's containers")
     }
-    guard source.contains("--name") else {
-        throw TestError("\(servePath.path) must pass --name to docker run")
-    }
-    guard source.contains("rm") && source.contains("-f") else {
-        throw TestError("\(servePath.path) must remove any leftover container before docker run")
+    guard source.contains(#"["stop", containerID]"#),
+          source.contains("stopServeContainer(containerID, root: root)") else {
+        throw TestError("Cleanup must target the container returned by docker run")
     }
 
     // Signal delivery must stop the container; defer alone is not enough.
