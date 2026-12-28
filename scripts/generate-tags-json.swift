@@ -71,7 +71,7 @@ func bridgeJSON(_ any: Any) throws -> JSONValue {
 
 func jsonEscape(_ string: String) -> String {
   var out = "\""
-  for ch in string {
+  for ch in string.unicodeScalars {
     switch ch {
     case "\"": out += "\\\""
     case "\\": out += "\\\\"
@@ -81,10 +81,10 @@ func jsonEscape(_ string: String) -> String {
     case "\u{8}": out += "\\b"
     case "\u{c}": out += "\\f"
     default:
-      if ch.unicodeScalars.count == 1, let s = ch.unicodeScalars.first, s.value < 0x20 {
-        out += String(format: "\\u%04x", s.value)
+      if ch.value < 0x20 {
+        out += String(format: "\\u%04x", ch.value)
       } else {
-        out.append(ch)
+        out.unicodeScalars.append(ch)
       }
     }
   }
@@ -173,21 +173,27 @@ func writeTagFiles(exportFile: URL, destDir: URL) throws {
   try FileManager.default.createDirectory(at: destDir, withIntermediateDirectories: true)
 
   var slugToName: [String: String] = [:]
-  var seen = Set<String>()
+  var files: [(slug: String, text: String)] = []
 
   for raw in tags {
     let tag = try orderedTagObject(raw)
     let slug = try stringField(tag, "slug")
     let name = try stringField(tag, "name")
-    if let existing = slugToName[slug], existing != name {
+    guard !slug.isEmpty else {
+      throw ScriptError("Tag \(name.debugDescription) has an empty slug")
+    }
+    if let existing = slugToName[slug] {
       throw ScriptError(
         "Tag slug collision: \(slug.debugDescription) is used by both \(existing.debugDescription) and \(name.debugDescription)"
       )
     }
     slugToName[slug] = name
-    seen.insert(slug)
+    files.append((slug, dumpJSON(tag) + "\n"))
+  }
+
+  // Validate every slug before replacing any committed file.
+  for (slug, text) in files {
     let path = destDir.appendingPathComponent("\(slug).json")
-    let text = dumpJSON(tag) + "\n"
     try text.write(to: path, atomically: true, encoding: .utf8)
   }
 
@@ -196,12 +202,12 @@ func writeTagFiles(exportFile: URL, destDir: URL) throws {
     includingPropertiesForKeys: nil
   )
   for path in existing where path.pathExtension == "json" {
-    if !seen.contains(path.deletingPathExtension().lastPathComponent) {
+    if slugToName[path.deletingPathExtension().lastPathComponent] == nil {
       try FileManager.default.removeItem(at: path)
     }
   }
 
-  fputs("Wrote \(seen.count) tag JSON files to \(destDir.path)\n", stderr)
+  fputs("Wrote \(files.count) tag JSON files to \(destDir.path)\n", stderr)
 }
 
 func generateTags() throws {
