@@ -69,6 +69,7 @@ func yamlAlgorithmKeys(from path: URL) throws -> Set<String> {
     let text = try String(contentsOf: path, encoding: .utf8)
     var keys = Set<String>()
     for line in text.components(separatedBy: .newlines) {
+        guard line.first?.isWhitespace == false else { continue }
         let trimmed = line.trimmingCharacters(in: .whitespaces)
         guard let colon = trimmed.firstIndex(of: ":") else { continue }
         let key = String(trimmed[..<colon])
@@ -112,16 +113,21 @@ func resolveAlgorithm(_ input: String, root: URL) throws -> String {
     let slug = normalizedSlug(input)
     if keys.contains(slug) { return slug }
 
-    // A post filename fragment is resolved against the path, not arbitrary
-    // prose, so an algorithm name mentioned in an article cannot be mistaken
-    // for the requested post.
+    var matches: [String] = []
     for path in markdownFiles(under: root.appendingPathComponent("_posts"))
-        where path.path.contains(input) {
+        where path.lastPathComponent.contains(input) {
         let text = try String(contentsOf: path, encoding: .utf8)
         if let algorithm = algorithmFromPost(text) {
-            return algorithm
+            matches.append(algorithm)
         }
     }
+    if matches.count > 1 {
+        throw ScriptError(
+            "Ambiguous post fragment \(input.debugDescription). " +
+            "Specify an algorithm: \(matches.sorted().joined(separator: ", "))"
+        )
+    }
+    if let algorithm = matches.first { return algorithm }
     throw ScriptError("Unknown algorithm or post slug: \(input)")
 }
 
