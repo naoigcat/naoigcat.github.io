@@ -28,11 +28,10 @@ do {
         throw ScriptError("Could not stage assets/tags/ for comparison")
     }
 
-    // Non-zero from --exit-code means the tree differs; do not use runInherited
-    // here because that helper treats any non-zero status as failure.
+    // Compare against HEAD because intent-to-add stages deleted files.
     let diffStatus = try runCommand(
         "git",
-        ["diff", "--exit-code", "--", "assets/tags/"],
+        ["diff", "--exit-code", "HEAD", "--", "assets/tags/"],
         currentDirectory: root,
         inheritIO: true
     ).status
@@ -40,7 +39,7 @@ do {
         fputs("::error::assets/tags/ is out of date. Run: mise run tags\n", stderr)
         _ = try runCommand(
             "git",
-            ["diff", "--stat", "--", "assets/tags/"],
+            ["diff", "--stat", "HEAD", "--", "assets/tags/"],
             currentDirectory: root,
             inheritIO: true
         )
