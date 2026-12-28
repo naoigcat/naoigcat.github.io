@@ -218,7 +218,13 @@ do {
         throw ScriptError("Multiple posts reference algorithm=\"\(algorithm)\":\n\(names)")
     }
     let post = posts[0]
-    let relativePost = post.path.replacingOccurrences(of: root.path + "/", with: "")
+    // FileManager may enumerate /var paths under /private/var on macOS.
+    let prefix = root.resolvingSymlinksInPath().path + "/"
+    let postPath = post.resolvingSymlinksInPath().path
+    guard postPath.hasPrefix(prefix) else {
+        throw ScriptError("Benchmark post outside repository: \(postPath)")
+    }
+    let relativePost = String(postPath.dropFirst(prefix.count))
     fputs("algorithm: \(algorithm)\npost:      \(relativePost)\n", stderr)
 
     let renderScript = root.appendingPathComponent(
