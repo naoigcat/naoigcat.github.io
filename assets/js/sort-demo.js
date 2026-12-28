@@ -132,6 +132,7 @@
     parent.insertBefore(el1, el2.nextSibling);
     parent.insertBefore(el2, marker);
     parent.removeChild(marker);
+    DemoSort.syncBarsAccessibility(parent);
   };
 
   DemoSort.mountBars = function (container, values, barClass) {
@@ -233,7 +234,7 @@
       empty.className = 'sort-demo__tree-empty';
       empty.textContent = view.dataset.emptyText || 'まだ木は空です';
       view.appendChild(empty);
-      view.setAttribute('aria-label', ariaLabel + '。まだ木は空です。');
+      view.setAttribute('aria-label', ariaLabel + '。' + empty.textContent + '。');
       return;
     }
 
@@ -357,7 +358,7 @@
       empty.className = 'sort-demo__tree-empty';
       empty.textContent = view.dataset.emptyText || 'まだ木は空です';
       view.appendChild(empty);
-      view.setAttribute('aria-label', ariaLabel + '。まだ木は空です。');
+      view.setAttribute('aria-label', ariaLabel + '。' + empty.textContent + '。');
       return;
     }
 
