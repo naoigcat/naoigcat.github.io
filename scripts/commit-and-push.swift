@@ -1,59 +1,35 @@
 #!/usr/bin/env swift
 import Foundation
 
-// Shared GitHub Actions commit step.  It intentionally handles only the
-// narrow path that a workflow has just updated, just as the former shell
-// blocks did, then pushes the resulting commit.
+let root = repositoryRoot()
+let path = "scripts/config.swift"
 
-func pagesTag(from config: String) -> String? {
-    // The scheduled image-sync job updates the Swift configuration rather
-    // than TOML, so derive the commit message from the same source file.
-    for line in config.split(separator: "\n", omittingEmptySubsequences: false) {
-        let raw = String(line)
-        guard let equals = raw.firstIndex(of: "="),
-              raw[..<equals].trimmingCharacters(in: .whitespaces)
-                == "static let githubPagesImage" else {
-            continue
-        }
-        let value = raw[raw.index(after: equals)...].trimmingCharacters(in: .whitespaces)
-        guard value.first == "\"" else { continue }
-        let payload = value.dropFirst()
-        guard let end = payload.firstIndex(of: "\"") else { continue }
-        let image = String(payload[..<end])
-        guard let colon = image.lastIndex(of: ":") else { return nil }
-        return String(image[image.index(after: colon)...])
+func imageTag(_ key: String, matching pattern: String) throws -> String {
+    let image = try requireCommand("swift", [path, key], currentDirectory: root)
+        .stdout.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard let colon = image.lastIndex(of: ":") else {
+        throw ScriptError("Missing tag for \(key)")
     }
-    return nil
+    let tag = String(image[image.index(after: colon)...])
+    guard tag.range(of: pattern, options: .regularExpression) != nil else {
+        throw ScriptError("Invalid tag for \(key): \(tag)")
+    }
+    return tag
 }
 
-let root = repositoryRoot()
-let arguments = scriptArguments()
-
 do {
-    let path: String
-    let message: String
-    if arguments == ["--github-pages-image"] {
-        path = "scripts/config.swift"
-        let configPath = root.appendingPathComponent(path)
-        let config = try String(contentsOf: configPath, encoding: .utf8)
-        guard let tag = pagesTag(from: config),
-              tag.range(of: #"^[0-9]+$"#, options: .regularExpression) != nil else {
-            throw ScriptError("Could not parse numeric Docker tag after bump.")
-        }
-        message = "chore(deps): bump ProjectConfig.githubPagesImage to Docker Hub tag \(tag)"
-    } else if arguments.isEmpty,
-              let environmentPath = ProcessInfo.processInfo.environment["COMMIT_PATH"],
-              let environmentMessage = ProcessInfo.processInfo.environment["COMMIT_MESSAGE"],
-              !environmentPath.isEmpty,
-              !environmentMessage.isEmpty {
-        path = environmentPath
-        message = environmentMessage
-    } else {
-        throw ScriptError(
-            "usage: commit-and-push.swift --github-pages-image\n" +
-            "       COMMIT_PATH=... COMMIT_MESSAGE=... commit-and-push.swift"
-        )
+    let subject: String
+    switch scriptArguments() {
+    case ["--github-pages-image"]:
+        let tag = try imageTag("github-pages-image", matching: #"^[0-9]+$"#)
+        subject = "bump ProjectConfig.githubPagesImage to Docker Hub tag \(tag)"
+    case ["--markdownlint-cli2-image"]:
+        let tag = try imageTag("markdownlint-cli2-image", matching: #"^v[0-9]+(\.[0-9]+)*$"#)
+        subject = "sync ProjectConfig.markdownlintCLI2Image with markdownlint-cli2-action (\(tag.dropFirst()))"
+    default:
+        throw ScriptError("usage: commit-and-push.swift --github-pages-image|--markdownlint-cli2-image")
     }
+    let message = "chore(deps): \(subject)"
 
     let configuredName = try runCommand(
         "git",

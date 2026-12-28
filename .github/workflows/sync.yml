@@ -61,7 +61,4 @@ jobs:
 
       - name: Commit markdownlint image if changed
         if: github.event_name == 'push'
-        env:
-          COMMIT_PATH: scripts/config.swift
-          COMMIT_MESSAGE: "chore(deps): sync ProjectConfig.markdownlintCLI2Image with markdownlint-cli2-action (${{ steps.cli2.outputs.version }})"
-        run: swift scripts/swift-run.swift scripts/commit-and-push.swift scripts/support.swift
+        run: swift scripts/swift-run.swift scripts/commit-and-push.swift scripts/support.swift --markdownlint-cli2-image
