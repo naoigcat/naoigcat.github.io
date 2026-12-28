@@ -235,23 +235,21 @@ if args.count > 1 && args[1] == "--run-once" {
             process.executableURL = URL(fileURLWithPath: args[0])
             process.arguments = ["--run-once", "\(size)", "\(seed)"]
             let stdout = Pipe()
-            let stderr = Pipe()
             process.standardOutput = stdout
-            process.standardError = stderr
+            process.standardError = FileHandle.standardError
 
             do {
                 try process.run()
             } catch {
                 fatalError("failed to run benchmark child process: \(error)")
             }
+            // Drain stdout while the child runs. Diagnostics go straight to stderr.
+            let data = stdout.fileHandleForReading.readDataToEndOfFile()
             process.waitUntilExit()
-
             if process.terminationStatus != 0 {
-                let err = String(data: stderr.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
-                fatalError("benchmark child process failed: \(err)")
+                fatalError("benchmark child failed for size \(size), seed \(seed): status \(process.terminationStatus)")
             }
 
-            let data = stdout.fileHandleForReading.readDataToEndOfFile()
             let stdoutText = String(data: data, encoding: .utf8) ?? ""
             let fields = stdoutText.split(whereSeparator: \.isWhitespace)
             guard fields.count >= 2,
