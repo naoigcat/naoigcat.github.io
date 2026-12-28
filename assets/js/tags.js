@@ -95,12 +95,14 @@
       return;
     }
 
+    // Even views that need no fetch supersede the previous request.
+    const loadId = ++activeLoadId;
+    if (activeController) {
+      activeController.abort();
+      activeController = null;
+    }
+
     if (!slug) {
-      if (activeController) {
-        activeController.abort();
-        activeController = null;
-      }
-      activeLoadId += 1;
       if (pageHeader) pageHeader.hidden = false;
       listView.hidden = false;
       filterView.hidden = true;
@@ -142,10 +144,6 @@
     emptyEl.hidden = true;
     if (loadingEl) loadingEl.hidden = false;
 
-    if (activeController) {
-      activeController.abort();
-    }
-    const loadId = ++activeLoadId;
     const controller = new AbortController();
     activeController = controller;
 

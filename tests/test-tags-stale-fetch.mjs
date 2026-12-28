@@ -48,16 +48,19 @@ async function waitFor(predicate, label) {
   throw new Error(`timed out waiting for ${label}`);
 }
 
-async function runScenario() {
+async function runScenario(destination) {
   const elements = {
     'tags-data': el('tags-data', {
       textContent: JSON.stringify({
         siteTitle: 'Test',
         tagsUrl: '/tags/',
         tagsBase: '/assets/tags/',
-        embeddedTags: [],
+        embeddedTags: [
+          { name: 'Gamma', slug: 'gamma', posts: [{ title: 'Gamma Post' }] },
+        ],
         tagIndex: [
           { name: 'Alpha', slug: 'alpha', count: 1 },
+          { name: 'Gamma', slug: 'gamma', count: 1 },
           { name: 'Beta', slug: 'beta', count: 1 },
         ],
       }),
@@ -157,23 +160,36 @@ async function runScenario() {
   const alphaUrl = [...pending.keys()][0];
   assert.match(alphaUrl, /alpha\.json$/);
 
-  search = '?tag=beta';
+  // Resolve before navigation so abort cannot prevent the queued continuation.
+  if (destination !== 'beta') {
+    pending.get(alphaUrl).resolve({
+      ok: true,
+      async json() {
+        return { posts: [{ title: 'Alpha Post' }] };
+      },
+    });
+  }
+  search = '?tag=' + destination;
   popstate.handler();
+  assert.equal(pending.has(alphaUrl), false, 'navigation should abort alpha');
+
+  if (destination !== 'beta') {
+    await tick();
+    const posts = elements['tags-filter-posts'];
+    if (destination === 'gamma') {
+      assert.equal(postTitle(posts), 'Gamma Post');
+    } else {
+      assert.equal(posts.hidden, true);
+      assert.equal(elements['tags-filter-empty'].hidden, false);
+    }
+    return;
+  }
 
   await waitFor(
     () => [...pending.keys()].some((u) => /beta\.json$/.test(u)),
     'beta fetch'
   );
   const betaUrl = [...pending.keys()].find((u) => /beta\.json$/.test(u));
-  assert.equal(
-    pending.has(alphaUrl),
-    false,
-    'alpha fetch should be aborted when beta starts'
-  );
-
-  // A late alpha completion must not win even if the abort path is bypassed.
-  // The aborted request was removed from `pending`; only beta remains.
-
   pending.get(betaUrl).resolve({
     ok: true,
     async json() {
@@ -200,5 +216,7 @@ async function runScenario() {
   );
 }
 
-await runScenario();
+await runScenario('beta');
+await runScenario('gamma');
+await runScenario('unknown');
 console.log('ok: stale on-demand tag fetch is discarded');
