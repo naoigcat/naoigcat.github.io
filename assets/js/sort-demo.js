@@ -656,12 +656,14 @@
     textarea.style.position = 'fixed';
     textarea.style.top = '-9999px';
     document.body.appendChild(textarea);
-    textarea.select();
-    // execCommand reports failure by returning false rather than throwing, so
-    // callers would otherwise announce a copy that never happened.
-    const copied = document.execCommand('copy');
-    document.body.removeChild(textarea);
-    if (!copied) throw new Error('copy command was rejected');
+    try {
+      textarea.select();
+      if (!document.execCommand('copy')) {
+        throw new Error('copy command was rejected');
+      }
+    } finally {
+      document.body.removeChild(textarea);
+    }
   };
 
   DemoSort.attachBenchmarkCopyButtons = function () {
