@@ -81,6 +81,11 @@ blockquote, pre, code {
   }
 }
 
+.post-meta .post-link {
+  display: inline;
+  font-size: inherit;
+}
+
 .tags-back {
   margin: 0 0 1rem;
 }
