@@ -87,7 +87,7 @@ do {
         let source = DispatchSource.makeSignalSource(signal: sig, queue: signalQueue)
         source.setEventHandler {
             stopServeContainer(root: root)
-            Darwin.exit(128 + sig)
+            exit(128 + sig)
         }
         source.resume()
         return source
