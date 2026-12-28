@@ -40,7 +40,7 @@ do {
               tag.range(of: #"^[0-9]+$"#, options: .regularExpression) != nil else {
             throw ScriptError("Could not parse numeric Docker tag after bump.")
         }
-        message = "Bump ProjectConfig.githubPagesImage to Docker Hub tag \(tag)"
+        message = "chore(deps): bump ProjectConfig.githubPagesImage to Docker Hub tag \(tag)"
     } else if arguments.isEmpty,
               let environmentPath = ProcessInfo.processInfo.environment["COMMIT_PATH"],
               let environmentMessage = ProcessInfo.processInfo.environment["COMMIT_MESSAGE"],
